@@ -10,9 +10,9 @@
   },
   {
     "id": "neuro",
-    "title": "神經學（預留接口）",
-    "term": "下一次段考",
-    "description": "未來只要把神經學共筆抽成 neuro.json 並在 subjects.json 改為 active 即可上線",
+    "title": "神經學",
+    "term": "醫學四上 · 即將推出",
+    "description": "題庫整理中，敬請期待…",
     "color": "#6b5b95",
     "file": "neuro.json",
     "status": "coming_soon"
