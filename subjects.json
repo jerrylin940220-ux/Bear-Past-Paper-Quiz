@@ -1,0 +1,20 @@
+[
+  {
+    "id": "introsurg",
+    "title": "外科學概論",
+    "term": "醫學四上 · 期末考",
+    "description": "9 大單元共筆考古＋投影片改編題（共 109 題）",
+    "color": "#2f5d8a",
+    "file": "introsurg.json",
+    "status": "active"
+  },
+  {
+    "id": "neuro",
+    "title": "神經學（預留接口）",
+    "term": "下一次段考",
+    "description": "未來只要把神經學共筆抽成 neuro.json 並在 subjects.json 改為 active 即可上線",
+    "color": "#6b5b95",
+    "file": "neuro.json",
+    "status": "coming_soon"
+  }
+]
