@@ -44,10 +44,13 @@ button:disabled{opacity:.45;cursor:default}
 
 /* Auth Gate & Modals */
 .auth-card{max-width:400px;margin:48px auto;padding:24px}
-.auth-card input,.modal input{width:100%;font:inherit;padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:6px 0 12px}
-.auth-card input:focus,.modal input:focus{outline:none;border-color:var(--accent)}
-.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:20;padding:16px}
-.modal{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;max-width:390px;width:100%;box-shadow:var(--shadow)}
+.auth-card input,.modal input[type=text],.modal input[type=email],.modal input[type=password],.modal select,.modal textarea{width:100%;font:inherit;padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:5px 0 10px}
+.auth-card input:focus,.modal input:focus,.modal select:focus,.modal textarea:focus{outline:none;border-color:var(--accent)}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:20;padding:16px;overflow-y:auto}
+.modal{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;max-width:440px;width:100%;box-shadow:var(--shadow);max-height:92vh;overflow-y:auto}
+.modal.wide{max-width:560px}
+.sq-opt-row{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.sq-opt-row input[type=text]{margin:0;flex:1;padding:7px 10px;font-size:14px}
 
 /* Subject Lobby */
 .subj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:14px}
@@ -63,6 +66,13 @@ button:disabled{opacity:.45;cursor:default}
 .stat-box{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 .stat-box .v{font-size:20px;font-weight:700;line-height:1.2}
 .stat-box .l{font-size:12px;color:var(--muted)}
+
+/* Recent Discussion Feed */
+.feed-list{max-height:220px;overflow-y:auto;margin-top:8px}
+.feed-item{padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);margin-bottom:6px;cursor:pointer;font-size:14px;transition:border-color .15s}
+.feed-item:hover{border-color:var(--accent);background:var(--accent-soft)}
+.feed-meta{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center;margin-bottom:2px}
+.feed-q{font-size:12px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Search */
 .search-row{display:flex;gap:8px;align-items:center}
@@ -98,10 +108,12 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 .chip.dup{background:var(--ok-soft);color:var(--ok);font-weight:500}
 .chip.adapt{background:var(--warn-soft);color:var(--warn);font-weight:600}
 .chip.slide{background:#e4f2ef;color:#1d6b5b;font-weight:600}
+.chip.userq{background:#f3e8ff;color:#6b21a8;font-weight:600}
 .chip.dispute{background:var(--bad-soft);color:var(--bad);font-weight:600}
 .chip.numq{background:#ece6f8;color:#5a3d99}
 @media (prefers-color-scheme: dark){
   .chip.slide{background:#1b3b34;color:#82d9c6}
+  .chip.userq{background:#3b2254;color:#e9d5ff}
   .chip.numq{background:#2f2647;color:#cbb8f7}
 }
 
@@ -192,7 +204,7 @@ mark.hl{background:var(--hl-bg);color:var(--hl-ink);font-weight:700;padding:0 3p
     <h2 style="margin:0 0 6px">帳號設定</h2>
     <div class="sub" id="profileEmail"></div>
     <div style="margin-top:14px">
-      <label class="sub"><b>討論區顯示暱稱</b></label>
+      <label class="sub"><b>討論區顯示暱稱</b>（修改後過去的留言與投稿也會自動更新成新名字）</label>
       <input type="text" id="nickInput" placeholder="例如：臭熊阿哲、小明">
       <button type="button" class="sm primary" id="saveNickBtn">儲存暱稱</button>
     </div>
@@ -209,8 +221,42 @@ mark.hl{background:var(--hl-bg);color:var(--hl-ink);font-weight:700;padding:0 3p
   </div>
 </div>
 
+<!-- Submit Custom Question Modal -->
+<div class="modal-bg hidden" id="submitQModal">
+  <div class="modal wide">
+    <h2 style="margin:0 0 4px">✨ 投稿新題目</h2>
+    <div class="sub">新增的題目會即時同步到本科題庫，全宿舍都刷得到！</div>
+    <form id="submitQForm" style="margin-top:12px">
+      <label class="sub"><b>所屬單元</b></label>
+      <select id="sqLec" required></select>
+
+      <label class="sub"><b>題目內容（題幹）</b></label>
+      <textarea id="sqStem" rows="3" required placeholder="輸入題目敘述..."></textarea>
+
+      <label class="sub"><b>選項與正確答案</b>（勾選左側即為正解，可單選或複選；選項 E 可留空）</label>
+      <div style="margin:6px 0 10px">
+        <div class="sq-opt-row"><input type="checkbox" class="sq-ans" value="0"><b>A</b><input type="text" class="sq-opt" required placeholder="選項 A"></div>
+        <div class="sq-opt-row"><input type="checkbox" class="sq-ans" value="1"><b>B</b><input type="text" class="sq-opt" required placeholder="選項 B"></div>
+        <div class="sq-opt-row"><input type="checkbox" class="sq-ans" value="2"><b>C</b><input type="text" class="sq-opt" placeholder="選項 C（選填）"></div>
+        <div class="sq-opt-row"><input type="checkbox" class="sq-ans" value="3"><b>D</b><input type="text" class="sq-opt" placeholder="選項 D（選填）"></div>
+        <div class="sq-opt-row"><input type="checkbox" class="sq-ans" value="4"><b>E</b><input type="text" class="sq-opt" placeholder="選項 E（選填）"></div>
+      </div>
+
+      <label class="sub"><b>詳解／出處補充</b>（例如：老師上課口頭強調、某頁表格重點）</label>
+      <textarea id="sqExpl" rows="3" placeholder="寫下解析讓室友看懂為什麼選這個答案..."></textarea>
+
+      <div id="sqMsg" class="sub" style="margin-bottom:8px"></div>
+      <div class="row">
+        <button type="button" class="ghost" id="sqCancel">取消</button>
+        <span class="spacer"></span>
+        <button type="submit" class="primary" id="sqSaveBtn">送出投稿</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="wrap">
-  <!-- Auth Gate (Only authorized accounts can enter) -->
+  <!-- Auth Gate -->
   <div id="authGate" class="card auth-card hidden">
     <h1 style="margin:0 0 4px">🐻 臭熊考古王</h1>
     <div class="sub">宿舍專屬刷題與討論平台</div>
@@ -234,8 +280,14 @@ mark.hl{background:var(--hl-bg);color:var(--hl-ink);font-weight:700;padding:0 3p
 
   <!-- Subject Home -->
   <div id="home" class="hidden">
-    <h1 id="subjTitle">科目名稱</h1>
-    <div class="sub" id="subjSub"></div>
+    <div class="row">
+      <div>
+        <h1 id="subjTitle">科目名稱</h1>
+        <div class="sub" id="subjSub"></div>
+      </div>
+      <span class="spacer"></span>
+      <button class="primary sm" id="openSubmitQBtn">✨ 投稿新題目</button>
+    </div>
 
     <div class="card">
       <div class="row"><b>總複習儀表板（已開啟雲端自動同步）</b><span class="spacer"></span>
@@ -246,6 +298,17 @@ mark.hl{background:var(--hl-bg);color:var(--hl-ink);font-weight:700;padding:0 3p
       </div>
       <div class="bar" style="height:8px;margin-top:8px"><i id="dashBar" style="width:0%"></i></div>
       <div class="dash" id="dash"></div>
+    </div>
+
+    <!-- Recent Dorm Discussion Feed -->
+    <div class="card" id="recentFeedCard">
+      <div class="row">
+        <b>🔥 最新宿舍討論動態</b>
+        <span class="sub" style="font-size:12px">（點擊任一留言直接跳至該題）</span>
+        <span class="spacer"></span>
+        <button class="ghost sm" id="refreshFeedBtn">↻ 重新整理</button>
+      </div>
+      <div id="recentFeedList" class="feed-list sub">載入最新討論中...</div>
     </div>
 
     <div class="card">
@@ -274,6 +337,7 @@ mark.hl{background:var(--hl-bg);color:var(--hl-ink);font-weight:700;padding:0 3p
         <label><input type="checkbox" id="optOld" checked> 舊老師／國考題</label>
         <label><input type="checkbox" id="optShortAdapt" checked> AI 簡答改編選擇題</label>
         <label><input type="checkbox" id="optSlideAdapt" checked> 投影片重點改編題</label>
+        <label><input type="checkbox" id="optUserQ" checked> ✨ 室友投稿題</label>
         <label><input type="checkbox" id="optNum" checked> 數字填空題</label>
         <label><input type="checkbox" id="optDisputeOnly"> 只看爭議／勘誤題 ⚠️</label>
       </div>
@@ -305,7 +369,13 @@ mark.hl{background:var(--hl-bg);color:var(--hl-ink);font-weight:700;padding:0 3p
       <div class="nav-grid" id="navGrid"></div>
     </div>
     <div class="card">
-      <div class="qhead"><span id="qno"></span><span id="qsrc"></span><span class="spacer"></span><button class="star" id="star" title="收藏（S）">★</button></div>
+      <div class="qhead">
+        <span id="qno"></span>
+        <span id="qsrc"></span>
+        <button class="ghost sm hidden" id="delCustomQBtn" style="color:var(--bad)">🗑 刪除我的投稿</button>
+        <span class="spacer"></span>
+        <button class="star" id="star" title="收藏（S）">★</button>
+      </div>
       <div id="qchips" style="margin-top:6px"></div>
       <div class="stem" id="stem"></div>
       <div id="optsBox"></div>
@@ -378,6 +448,7 @@ let subjects = [];
 let lobbyLoaded = false;
 let currentSubject = null;
 let LECT = {};
+let BASE_BANK = [];
 let BANK = [];
 
 let store = {done:{}, wrong:{}, star:{}, notes:{}};
@@ -463,7 +534,7 @@ function handleAuthRoute(){
 
 async function initLobby(){
   try{
-    const res = await fetch('subjects.json');
+    const res = await fetch('subjects.json', { cache: 'no-cache' });
     if(!res.ok) throw new Error('HTTP ' + res.status);
     subjects = await res.json();
     lobbyLoaded = true;
@@ -495,15 +566,16 @@ function renderLobby(){
 
 async function openSubject(subj){
   currentSubject = subj;
-  const res = await fetch(subj.file);
+  const res = await fetch(subj.file, { cache: 'no-cache' });
   const payload = await res.json();
   LECT = payload.lectures;
-  BANK = payload.questions;
+  BASE_BANK = payload.questions;
   selectedLecs = new Set(Object.keys(LECT));
   openHabits = new Set();
 
   $('subjTitle').textContent = payload.title;
   $('subjSub').textContent = payload.subtitle || '';
+  await reloadBankWithCustom();
   await loadSubjectProgress();
 
   $('lobby').classList.add('hidden');
@@ -512,7 +584,76 @@ async function openSubject(subj){
   $('home').classList.remove('hidden');
   $('backLobbyBtn').classList.remove('hidden');
   renderHome();
+  loadRecentFeed();
 }
+
+async function reloadBankWithCustom(){
+  let customQs = [];
+  if(sb && currentUser && currentSubject){
+    const { data, error } = await sb.from('custom_questions')
+      .select('*')
+      .eq('subject_id', currentSubject.id)
+      .order('created_at', { ascending: true });
+    if(!error && data){
+      customQs = data.map(row=>({
+        id: 'custom-' + row.id,
+        customDbId: row.id,
+        customUserId: row.user_id,
+        isUserQ: true,
+        lecs: [row.lec && LECT[row.lec] ? row.lec : Object.keys(LECT)[0]],
+        qtype: (row.ans && row.ans.length > 1) ? 'multi' : 'mcq',
+        status: '室友投稿',
+        adapt: true,
+        adaptNote: `✨ 室友投稿（by ${row.author_name}）`,
+        years: ['投稿'],
+        src: `室友投稿 · 出題者：${row.author_name}`,
+        stem: row.stem,
+        opts: row.opts,
+        ans: row.ans,
+        expls: [{ unit: `${row.author_name} 提供的詳解`, text: row.expl || '（出題者未填寫詳解）' }],
+        aiExpl: ''
+      }));
+    }
+  }
+  BANK = [...BASE_BANK, ...customQs];
+}
+
+async function loadRecentFeed(){
+  const box = $('recentFeedList');
+  if(!sb || !currentUser || !currentSubject){
+    box.textContent = '登入後即可查看宿舍最新討論動態。';
+    return;
+  }
+  box.textContent = '載入最新討論中...';
+  const { data, error } = await sb.from('comments')
+    .select('*')
+    .eq('subject_id', currentSubject.id)
+    .order('created_at', { ascending: false })
+    .limit(10);
+  if(error){ box.textContent = '無法載入動態：' + error.message; return; }
+  if(!data || data.length === 0){
+    box.innerHTML = '<div class="sub" style="padding:4px 0">目前本科還沒有留言討論，刷題時歡迎在詳解下方開第一槍！</div>';
+    return;
+  }
+  box.innerHTML = '';
+  data.forEach(c=>{
+    const q = BANK.find(x=>x.id === c.question_id);
+    const dt = new Date(c.created_at).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
+    const item = document.createElement('div');
+    item.className = 'feed-item';
+    const qLabel = q ? `[${q.lecs.map(l=>LECT[l]?.name || l).join(' / ')}] ${q.stem}` : `[題目 ${c.question_id}]`;
+    item.innerHTML = `
+      <div class="feed-meta"><b>💬 ${esc(c.author_name)}</b><span>${esc(dt)}</span></div>
+      <div style="margin:2px 0">${esc(c.body)}</div>
+      <div class="feed-q">↳ ${esc(qLabel)}</div>
+    `;
+    if(q){
+      item.onclick = ()=>startRound([q], 'study');
+    }
+    box.appendChild(item);
+  });
+}
+$('refreshFeedBtn').onclick = loadRecentFeed;
 
 async function loadSubjectProgress(){
   store = loadLocalStore();
@@ -537,11 +678,11 @@ async function loadSubjectProgress(){
 
 function renderHome(){
   const total = BANK.length;
-  const doneCnt = Object.keys(store.done).length;
-  const okCnt = Object.values(store.done).filter(x=>x.ok).length;
-  const wrongCnt = Object.keys(store.wrong).length;
-  const starCnt = Object.keys(store.star).length;
-  const noteCnt = Object.values(store.notes).filter(v=>v && v.trim()).length;
+  const doneCnt = BANK.filter(q=>store.done[q.id]).length;
+  const okCnt = BANK.filter(q=>store.done[q.id]?.ok).length;
+  const wrongCnt = BANK.filter(q=>store.wrong[q.id]).length;
+  const starCnt = BANK.filter(q=>store.star[q.id]).length;
+  const customCnt = BANK.filter(q=>q.isUserQ).length;
   const acc = doneCnt ? Math.round(okCnt / doneCnt * 100) : 0;
   const donePct = total ? Math.round(doneCnt / total * 100) : 0;
   $('dashBar').style.width = `${donePct}%`;
@@ -550,7 +691,7 @@ function renderHome(){
     <div class="stat-box"><div class="v">${acc}%</div><div class="l">累計答對率</div></div>
     <div class="stat-box"><div class="v">${wrongCnt}</div><div class="l">待複習錯題</div></div>
     <div class="stat-box"><div class="v">${starCnt}</div><div class="l">已收藏題目</div></div>
-    <div class="stat-box"><div class="v">${noteCnt}</div><div class="l">我的筆記數</div></div>
+    <div class="stat-box"><div class="v">${customCnt}</div><div class="l">室友投稿題數</div></div>
   `;
 
   const list = $('lectList');
@@ -605,6 +746,7 @@ function getPool(){
   const useOld = $('optOld').checked;
   const useShortAdapt = $('optShortAdapt').checked;
   const useSlideAdapt = $('optSlideAdapt').checked;
+  const useUserQ = $('optUserQ').checked;
   const useNum = $('optNum').checked;
   const disputeOnly = $('optDisputeOnly').checked;
 
@@ -612,7 +754,9 @@ function getPool(){
     if(!q.lecs.some(l=>selectedLecs.has(l))) return false;
     if(disputeOnly && !q.dispute) return false;
     if(q.qtype === 'num' && !useNum) return false;
-    if(q.adapt){
+    if(q.isUserQ){
+      if(!useUserQ) return false;
+    }else if(q.adapt){
       if(q.adaptNote === '投影片重點改編題' && !useSlideAdapt) return false;
       if(q.adaptNote !== '投影片重點改編題' && !useShortAdapt) return false;
     }else{
@@ -732,13 +876,21 @@ function renderQuestion(){
   $('qsrc').textContent = q.src;
   $('star').classList.toggle('on', !!store.star[q.id]);
 
+  // Allow author to delete their own submitted custom question
+  const canDelQ = q.isUserQ && currentUser && q.customUserId === currentUser.id;
+  $('delCustomQBtn').classList.toggle('hidden', !canDelQ);
+
   const chips = [];
-  q.lecs.forEach(l=>chips.push(`<span class="chip lec">${esc(LECT[l].name)}</span>`));
+  q.lecs.forEach(l=>chips.push(`<span class="chip lec">${esc(LECT[l]?.name || l)}</span>`));
   if(q.lecs.length > 1) chips.push(`<span class="chip dup">跨共筆重複（${q.lecs.length} 本）</span>`);
-  chips.push(`<span class="chip">${esc(q.status)}</span>`);
-  if(q.adapt){
-    const cls = q.adaptNote === '投影片重點改編題' ? 'slide' : 'adapt';
-    chips.push(`<span class="chip ${cls}">${esc(q.adaptNote || 'AI 改編題')}</span>`);
+  if(q.isUserQ){
+    chips.push(`<span class="chip userq">${esc(q.adaptNote)}</span>`);
+  }else{
+    chips.push(`<span class="chip">${esc(q.status)}</span>`);
+    if(q.adapt){
+      const cls = q.adaptNote === '投影片重點改編題' ? 'slide' : 'adapt';
+      chips.push(`<span class="chip ${cls}">${esc(q.adaptNote || 'AI 改編題')}</span>`);
+    }
   }
   if(q.dispute) chips.push(`<span class="chip dispute">⚠️ 爭議／勘誤提醒</span>`);
   if(q.qtype === 'multi') chips.push(`<span class="chip adapt">複選題</span>`);
@@ -816,6 +968,16 @@ function renderQuestion(){
   }
   renderNavGrid();
 }
+
+$('delCustomQBtn').onclick = async ()=>{
+  const q = round[idx];
+  if(!q.isUserQ || !sb) return;
+  if(!confirm('確定要刪除你投稿的這道題目嗎？')) return;
+  const { error } = await sb.from('custom_questions').delete().eq('id', q.customDbId);
+  if(error){ alert('刪除失敗：' + error.message); return; }
+  await reloadBankWithCustom();
+  $('back').click();
+};
 
 function toggleElim(dispIdx){
   const st = states[idx];
@@ -913,13 +1075,16 @@ function renderAfter(q, st){
   q.expls.forEach(ex=>{
     const div = document.createElement('div');
     div.className = 'expl';
-    div.innerHTML = `<div class="expl-title">【${esc(ex.unit)} 共筆詳解】</div>${formatRich(ex.text)}`;
+    const titleLabel = q.isUserQ ? `【${esc(ex.unit)}】` : `【${esc(ex.unit)} 共筆詳解】`;
+    div.innerHTML = `<div class="expl-title">${titleLabel}</div>${formatRich(ex.text)}`;
     wrap.appendChild(div);
   });
-  const aiDiv = document.createElement('div');
-  aiDiv.className = 'ai-expl';
-  aiDiv.innerHTML = `<div class="expl-title">【AI 詳解】</div>${formatRich(q.aiExpl)}`;
-  wrap.appendChild(aiDiv);
+  if(q.aiExpl && q.aiExpl.trim()){
+    const aiDiv = document.createElement('div');
+    aiDiv.className = 'ai-expl';
+    aiDiv.innerHTML = `<div class="expl-title">【AI 詳解】</div>${formatRich(q.aiExpl)}`;
+    wrap.appendChild(aiDiv);
+  }
 
   loadComments(q.id);
 }
@@ -993,6 +1158,75 @@ $('commentInput').addEventListener('keydown', e=>{
   if(e.key === 'Enter'){ e.preventDefault(); sendComment(); }
 });
 
+// Submit Custom Question Handlers
+$('openSubmitQBtn').onclick = ()=>{
+  if(!sb || !currentUser){ alert('請先登入帳號再投稿題目！'); return; }
+  const sel = $('sqLec');
+  sel.innerHTML = '';
+  Object.entries(LECT).forEach(([k, info])=>{
+    const opt = document.createElement('option');
+    opt.value = k;
+    opt.textContent = info.name;
+    sel.appendChild(opt);
+  });
+  $('submitQForm').reset();
+  $('sqMsg').textContent = '';
+  $('submitQModal').classList.remove('hidden');
+};
+$('sqCancel').onclick = ()=>$('submitQModal').classList.add('hidden');
+$('submitQForm').onsubmit = async e=>{
+  e.preventDefault();
+  const lec = $('sqLec').value;
+  const stem = $('sqStem').value.trim();
+  const expl = $('sqExpl').value.trim();
+  const optInputs = [...document.querySelectorAll('.sq-opt')];
+  const ansChecks = [...document.querySelectorAll('.sq-ans')];
+
+  const opts = [];
+  const ans = [];
+  optInputs.forEach((inp, i)=>{
+    const txt = inp.value.trim();
+    if(txt){
+      const newIdx = opts.length;
+      opts.push(txt);
+      if(ansChecks[i].checked) ans.push(newIdx);
+    }
+  });
+
+  if(opts.length < 2){
+    $('sqMsg').style.color = 'var(--bad)';
+    $('sqMsg').textContent = '請至少填寫兩個選項！';
+    return;
+  }
+  if(ans.length === 0){
+    $('sqMsg').style.color = 'var(--bad)';
+    $('sqMsg').textContent = '請勾選至少一個正確答案！';
+    return;
+  }
+
+  $('sqSaveBtn').disabled = true;
+  const { error } = await sb.from('custom_questions').insert({
+    subject_id: currentSubject.id,
+    lec,
+    stem,
+    opts,
+    ans,
+    expl,
+    user_id: currentUser.id,
+    author_name: getDisplayName(currentUser)
+  });
+  $('sqSaveBtn').disabled = false;
+
+  if(error){
+    $('sqMsg').style.color = 'var(--bad)';
+    $('sqMsg').textContent = '投稿失敗（請確認已在 Supabase 執行新增 custom_questions 資料表的 SQL）：' + error.message;
+    return;
+  }
+  $('submitQModal').classList.add('hidden');
+  await reloadBankWithCustom();
+  renderHome();
+};
+
 function goPrev(){ if(idx > 0){ idx--; renderQuestion(); } }
 function goNext(){
   if(idx < round.length - 1){ idx++; renderQuestion(); }
@@ -1017,7 +1251,7 @@ function showDone(){
   if(wrongQs.length === 0) wlist.innerHTML = '<li>太強了，這輪沒有答錯的題目！</li>';
   else wrongQs.forEach(q=>{
     const li = document.createElement('li');
-    li.textContent = `[${q.lecs.map(l=>LECT[l].name).join(' / ')}] ${q.stem}`;
+    li.textContent = `[${q.lecs.map(l=>LECT[l]?.name || l).join(' / ')}] ${q.stem}`;
     wlist.appendChild(li);
   });
 }
@@ -1064,13 +1298,26 @@ $('profileClose').onclick = ()=>$('profileModal').classList.add('hidden');
 $('saveNickBtn').onclick = async ()=>{
   const name = $('nickInput').value.trim();
   if(!name) return;
+  $('saveNickBtn').disabled = true;
   const { data, error } = await sb.auth.updateUser({ data: { display_name: name } });
-  if(error){ $('profileMsg').style.color = 'var(--bad)'; $('profileMsg').textContent = '更新失敗：' + error.message; }
-  else{
-    currentUser = data.user;
-    $('profileBtn').textContent = `👤 ${getDisplayName(currentUser)} ⚙`;
-    $('profileMsg').style.color = 'var(--ok)';
-    $('profileMsg').textContent = '✓ 暱稱已更新！之後發表的留言都會顯示這個名字。';
+  if(error){
+    $('saveNickBtn').disabled = false;
+    $('profileMsg').style.color = 'var(--bad)';
+    $('profileMsg').textContent = '更新失敗：' + error.message;
+    return;
+  }
+  currentUser = data.user;
+  $('profileBtn').textContent = `👤 ${getDisplayName(currentUser)} ⚙`;
+  // Sync past comments and submitted questions to the new nickname!
+  await sb.from('comments').update({ author_name: name }).eq('user_id', currentUser.id);
+  await sb.from('custom_questions').update({ author_name: name }).eq('user_id', currentUser.id);
+  $('saveNickBtn').disabled = false;
+  $('profileMsg').style.color = 'var(--ok)';
+  $('profileMsg').textContent = '✓ 暱稱已更新！以前留過的舊留言與投稿題目也已全部同步換成新名字。';
+  if(currentSubject){
+    await reloadBankWithCustom();
+    if(!$('home').classList.contains('hidden')){ renderHome(); loadRecentFeed(); }
+    if(!$('quiz').classList.contains('hidden') && states[idx]?.submitted){ loadComments(round[idx].id); }
   }
 };
 $('savePassBtn').onclick = async ()=>{
@@ -1103,7 +1350,7 @@ $('searchInput').addEventListener('input', e=>{
     searchMatches.slice(0, 30).forEach(q=>{
       const div = document.createElement('div');
       div.className = 's-item';
-      div.innerHTML = `<b>[${esc(q.lecs.map(l=>LECT[l].name).join(' / '))}]</b> ${esc(q.stem.slice(0, 90))}${q.stem.length>90?'…':''}`;
+      div.innerHTML = `<b>[${esc(q.lecs.map(l=>LECT[l]?.name || l).join(' / '))}]</b> ${esc(q.stem.slice(0, 90))}${q.stem.length>90?'…':''}`;
       div.onclick = ()=>startRound([q], 'study');
       box.appendChild(div);
     });
@@ -1139,7 +1386,7 @@ $('toggleHabits').onclick = ()=>{
   else Object.keys(LECT).forEach(k=>openHabits.add(k));
   renderHome();
 };
-['optCur','optOld','optShortAdapt','optSlideAdapt','optNum','optDisputeOnly'].forEach(id=>{ $(id).onchange = updatePoolInfo; });
+['optCur','optOld','optShortAdapt','optSlideAdapt','optUserQ','optNum','optDisputeOnly'].forEach(id=>{ $(id).onchange = updatePoolInfo; });
 $('start').onclick = ()=>startRound();
 $('reset').onclick = ()=>{
   if(confirm('確定要清除本科的所有作答紀錄、收藏與筆記嗎？')){
@@ -1147,8 +1394,8 @@ $('reset').onclick = ()=>{
     saveStore(); renderHome();
   }
 };
-$('back').onclick = ()=>{ stopTimer(); $('quiz').classList.add('hidden'); $('home').classList.remove('hidden'); renderHome(); };
-$('toHome').onclick = ()=>{ stopTimer(); $('done').classList.add('hidden'); $('home').classList.remove('hidden'); renderHome(); };
+$('back').onclick = ()=>{ stopTimer(); $('quiz').classList.add('hidden'); $('home').classList.remove('hidden'); renderHome(); loadRecentFeed(); };
+$('toHome').onclick = ()=>{ stopTimer(); $('done').classList.add('hidden'); $('home').classList.remove('hidden'); renderHome(); loadRecentFeed(); };
 $('reviewRound').onclick = ()=>{ $('done').classList.add('hidden'); $('quiz').classList.remove('hidden'); renderQuestion(); };
 $('againWrong').onclick = ()=>{
   const wrongQs = round.filter((_, i)=> states[i].submitted && !states[i].ok);
@@ -1191,7 +1438,7 @@ $('examFinish').onclick = ()=>{
 document.addEventListener('keydown', e=>{
   if($('quiz').classList.contains('hidden')) return;
   const activeTag = document.activeElement?.tagName;
-  const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+  const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
   if(e.key === 'Escape'){ $('back').click(); return; }
   if(e.key === 'ArrowLeft' && !isTyping){ e.preventDefault(); goPrev(); return; }
   if(e.key === 'ArrowRight' && !isTyping){ e.preventDefault(); goNext(); return; }
