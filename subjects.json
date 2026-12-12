@@ -10,11 +10,11 @@
   },
   {
     "id": "neuro",
-    "title": "神經學",
-    "term": "醫學四上 · 即將推出",
-    "description": "題庫整理中，敬請期待…",
+    "title": "Neuro 區段",
+    "term": "醫學四 · 神經學／影像診斷學／核子醫學",
+    "description": "28 大單元共筆考古（合併去重）＋投影片改編題（共 525 題，含 65 題圖片題）",
     "color": "#6b5b95",
     "file": "neuro.json",
-    "status": "coming_soon"
+    "status": "active"
   }
 ]

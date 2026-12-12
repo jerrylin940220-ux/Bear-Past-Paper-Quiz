@@ -138,6 +138,15 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 .opt.bad .k{background:var(--bad);color:#fff}
 .opt.elim{opacity:.45;border-style:dashed}
 .opt.elim > span:nth-child(2){text-decoration:line-through}
+.cat-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 4px}
+.cat-btn{padding:4px 12px;border-radius:999px;font-size:13px;background:var(--bg)}
+.cat-btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.imgs{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 14px}
+.imgs img{max-width:100%;max-height:320px;border-radius:10px;border:1px solid var(--line);cursor:zoom-in;background:#fff}
+.imgs img:hover{border-color:var(--accent)}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.86);display:grid;place-items:center;z-index:200;padding:18px;cursor:zoom-out}
+#zoom.hidden{display:none}
+#zoom img{max-width:96vw;max-height:92vh;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
 .opt.elim .k{background:transparent;border:1.5px solid var(--bad);color:var(--bad)}
 .opt.elim .orig::before{content:'✕ 不選　';color:var(--bad)}
 .opt.elim.ok{opacity:.85}
@@ -321,10 +330,12 @@ mark.hl{background:var(--hl-bg);color:var(--hl-ink);font-weight:700;padding:0 3p
 
     <div class="card">
       <div class="row"><b>1. 選範圍</b><span class="spacer"></span>
+        <button class="ghost sm hidden" id="selCatOnly">只選目前分類</button>
         <button class="ghost sm" id="toggleHabits">展開/收合全部風向</button>
         <button class="ghost sm" id="selAll">全選</button>
         <button class="ghost sm" id="selNone">全不選</button>
       </div>
+      <div id="catBar" class="cat-bar hidden"></div>
       <div id="lectList" style="margin-top:6px"></div>
     </div>
 
@@ -378,6 +389,7 @@ mark.hl{background:var(--hl-bg);color:var(--hl-ink);font-weight:700;padding:0 3p
       </div>
       <div id="qchips" style="margin-top:6px"></div>
       <div class="stem" id="stem"></div>
+      <div id="imgs" class="imgs hidden"></div>
       <div id="optsBox"></div>
       <div id="numBox" class="numbox hidden">
         <input type="text" id="numInput" inputmode="decimal" placeholder="輸入數字">
@@ -425,6 +437,8 @@ mark.hl{background:var(--hl-bg);color:var(--hl-ink);font-weight:700;padding:0 3p
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<div id="zoom" class="hidden"><img id="zoomImg" alt=""></div>
+
 <script>
 // ========== SUPABASE CONFIG ==========
 const SUPABASE_URL = 'https://fxrfixlcmwusolileznd.supabase.co';
@@ -455,6 +469,7 @@ let store = {done:{}, wrong:{}, star:{}, notes:{}};
 let mode = 'seq';
 let selectedLecs = new Set();
 let openHabits = new Set();
+let activeCat = 'ALL';
 let round = [];
 let states = [];
 let idx = 0;
@@ -572,6 +587,7 @@ async function openSubject(subj){
   BASE_BANK = payload.questions;
   selectedLecs = new Set(Object.keys(LECT));
   openHabits = new Set();
+  activeCat = 'ALL';
 
   $('subjTitle').textContent = payload.title;
   $('subjSub').textContent = payload.subtitle || '';
@@ -694,9 +710,31 @@ function renderHome(){
     <div class="stat-box"><div class="v">${customCnt}</div><div class="l">室友投稿題數</div></div>
   `;
 
+  const cats = [...new Set(Object.values(LECT).map(x=>x.category).filter(Boolean))];
+  const catBar = $('catBar');
+  if(cats.length > 0){
+    catBar.classList.remove('hidden');
+    catBar.innerHTML = '';
+    ['ALL', ...cats].forEach(c=>{
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cat-btn' + (activeCat === c ? ' on' : '');
+      const cnt = c === 'ALL' ? Object.keys(LECT).length : Object.values(LECT).filter(x=>x.category===c).length;
+      b.textContent = (c === 'ALL' ? '全部類別' : c) + ` (${cnt})`;
+      b.onclick = ()=>{ activeCat = c; renderHome(); };
+      catBar.appendChild(b);
+    });
+    $('selCatOnly').classList.toggle('hidden', activeCat === 'ALL');
+  }else{
+    activeCat = 'ALL';
+    catBar.classList.add('hidden');
+    $('selCatOnly').classList.add('hidden');
+  }
+
   const list = $('lectList');
   list.innerHTML = '';
   Object.entries(LECT).forEach(([k, info])=>{
+    if(activeCat !== 'ALL' && info.category !== activeCat) return;
     const qs = BANK.filter(q=>q.lecs.includes(k));
     const dCnt = qs.filter(q=>store.done[q.id]).length;
     const oCnt = qs.filter(q=>store.done[q.id]?.ok).length;
@@ -899,6 +937,21 @@ function renderQuestion(){
 
   $('stem').textContent = q.stem;
 
+  const imgBox = $('imgs');
+  imgBox.innerHTML = '';
+  if(q.imgs && q.imgs.length){
+    imgBox.classList.remove('hidden');
+    q.imgs.forEach(src=>{
+      const im = document.createElement('img');
+      im.src = src;
+      im.alt = '題目附圖（點擊放大）';
+      im.onclick = ()=>openZoom(src);
+      imgBox.appendChild(im);
+    });
+  }else{
+    imgBox.classList.add('hidden');
+  }
+
   const obox = $('optsBox');
   const nbox = $('numBox');
   obox.innerHTML = '';
@@ -1084,6 +1137,18 @@ function renderAfter(q, st){
     aiDiv.className = 'ai-expl';
     aiDiv.innerHTML = `<div class="expl-title">【AI 詳解】</div>${formatRich(q.aiExpl)}`;
     wrap.appendChild(aiDiv);
+  }
+  if(q.explImgs && q.explImgs.length){
+    const eImgs = document.createElement('div');
+    eImgs.className = 'imgs';
+    q.explImgs.forEach(src=>{
+      const im = document.createElement('img');
+      im.src = src;
+      im.alt = '詳解附圖（點擊放大）';
+      im.onclick = ()=>openZoom(src);
+      eImgs.appendChild(im);
+    });
+    wrap.appendChild(eImgs);
   }
 
   loadComments(q.id);
@@ -1379,8 +1444,35 @@ $('importFile').onchange = e=>{
   r.readAsText(f);
 };
 
-$('selAll').onclick = ()=>{ Object.keys(LECT).forEach(k=>selectedLecs.add(k)); renderHome(); };
-$('selNone').onclick = ()=>{ selectedLecs.clear(); renderHome(); };
+function openZoom(src){
+  $('zoomImg').src = src;
+  $('zoom').classList.remove('hidden');
+}
+$('zoom').onclick = ()=>$('zoom').classList.add('hidden');
+
+$('selAll').onclick = ()=>{
+  Object.entries(LECT).forEach(([k, info])=>{
+    if(activeCat === 'ALL' || info.category === activeCat) selectedLecs.add(k);
+  });
+  renderHome();
+};
+$('selNone').onclick = ()=>{
+  if(activeCat === 'ALL'){ selectedLecs.clear(); }
+  else{
+    Object.entries(LECT).forEach(([k, info])=>{
+      if(info.category === activeCat) selectedLecs.delete(k);
+    });
+  }
+  renderHome();
+};
+$('selCatOnly').onclick = ()=>{
+  if(activeCat === 'ALL') return;
+  selectedLecs.clear();
+  Object.entries(LECT).forEach(([k, info])=>{
+    if(info.category === activeCat) selectedLecs.add(k);
+  });
+  renderHome();
+};
 $('toggleHabits').onclick = ()=>{
   if(openHabits.size === Object.keys(LECT).length) openHabits.clear();
   else Object.keys(LECT).forEach(k=>openHabits.add(k));
@@ -1439,7 +1531,10 @@ document.addEventListener('keydown', e=>{
   if($('quiz').classList.contains('hidden')) return;
   const activeTag = document.activeElement?.tagName;
   const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
-  if(e.key === 'Escape'){ $('back').click(); return; }
+  if(e.key === 'Escape'){
+    if(!$('zoom').classList.contains('hidden')){ $('zoom').classList.add('hidden'); return; }
+    $('back').click(); return;
+  }
   if(e.key === 'ArrowLeft' && !isTyping){ e.preventDefault(); goPrev(); return; }
   if(e.key === 'ArrowRight' && !isTyping){ e.preventDefault(); goNext(); return; }
   if(isTyping) return;
