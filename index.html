@@ -560,6 +560,12 @@ async function initLobby(){
   }
 }
 
+const SUBJECT_CACHE = {};
+const IMG_CACHE = {};
+const IMG_PROMISES = {};
+let currentImgFile = null;
+let isOpeningSubject = false;
+
 function renderLobby(){
   const grid = $('subjGrid');
   grid.innerHTML = '';
@@ -573,34 +579,120 @@ function renderLobby(){
       <div class="sub">${esc(s.description || '')}</div>
     `;
     if(s.status === 'active'){
-      card.onclick = ()=>openSubject(s);
+      card.onclick = ()=>openSubject(s, card);
     }
     grid.appendChild(card);
   });
 }
 
-async function openSubject(subj){
-  currentSubject = subj;
-  const res = await fetch(subj.file, { cache: 'no-cache' });
+function attachImagesFromMap(questions, imgMap){
+  if(!imgMap || !questions) return;
+  questions.forEach(q=>{
+    const entry = imgMap[q.id];
+    if(entry){
+      if(entry.imgs) q.imgs = entry.imgs;
+      if(entry.explImgs) q.explImgs = entry.explImgs;
+    }
+  });
+}
+
+function ensureImagesLoaded(imgFile, questions){
+  if(!imgFile) return Promise.resolve();
+  if(IMG_CACHE[imgFile]){
+    attachImagesFromMap(questions, IMG_CACHE[imgFile]);
+    return Promise.resolve();
+  }
+  if(!IMG_PROMISES[imgFile]){
+    IMG_PROMISES[imgFile] = fetch(imgFile)
+      .then(r=>r.json())
+      .then(map=>{
+        IMG_CACHE[imgFile] = map;
+        attachImagesFromMap(questions, map);
+      })
+      .catch(e=>{
+        console.warn('圖片檔載入失敗:', e);
+        delete IMG_PROMISES[imgFile];
+      });
+  }
+  return IMG_PROMISES[imgFile].then(()=>attachImagesFromMap(questions, IMG_CACHE[imgFile]));
+}
+
+async function fetchPayloadCached(subj){
+  if(SUBJECT_CACHE[subj.id]) return SUBJECT_CACHE[subj.id];
+  const res = await fetch(subj.file);
   const payload = await res.json();
-  LECT = payload.lectures;
-  BASE_BANK = payload.questions;
-  selectedLecs = new Set(Object.keys(LECT));
-  openHabits = new Set();
-  activeCat = 'ALL';
+  SUBJECT_CACHE[subj.id] = payload;
+  return payload;
+}
 
-  $('subjTitle').textContent = payload.title;
-  $('subjSub').textContent = payload.subtitle || '';
-  await reloadBankWithCustom();
-  await loadSubjectProgress();
+async function openSubject(subj, cardEl){
+  if(isOpeningSubject) return;
+  isOpeningSubject = true;
+  const descEl = cardEl ? cardEl.querySelector('.sub') : null;
+  const origDesc = descEl ? descEl.textContent : '';
+  if(descEl) descEl.textContent = '⏳ 正在載入題庫與雲端進度…';
+  try{
+    currentSubject = subj;
+    const customPromise = (sb && currentUser)
+      ? sb.from('custom_questions').select('*').eq('subject_id', subj.id).order('created_at', { ascending: true })
+      : Promise.resolve({ data: null, error: null });
 
-  $('lobby').classList.add('hidden');
-  $('done').classList.add('hidden');
-  $('quiz').classList.add('hidden');
-  $('home').classList.remove('hidden');
-  $('backLobbyBtn').classList.remove('hidden');
-  renderHome();
-  loadRecentFeed();
+    const [payload, customRes] = await Promise.all([
+      fetchPayloadCached(subj),
+      customPromise,
+      loadSubjectProgress()
+    ]);
+
+    LECT = payload.lectures;
+    BASE_BANK = payload.questions;
+    currentImgFile = payload.imgFile || null;
+    if(currentImgFile){
+      // Background preload images without blocking home screen
+      ensureImagesLoaded(currentImgFile, BASE_BANK);
+    }
+
+    selectedLecs = new Set(Object.keys(LECT));
+    openHabits = new Set();
+    activeCat = 'ALL';
+
+    let customQs = [];
+    if(customRes && !customRes.error && customRes.data){
+      customQs = customRes.data.map(row=>({
+        id: 'custom-' + row.id,
+        customDbId: row.id,
+        customUserId: row.user_id,
+        isUserQ: true,
+        lecs: [row.lec && LECT[row.lec] ? row.lec : Object.keys(LECT)[0]],
+        qtype: (row.ans && row.ans.length > 1) ? 'multi' : 'mcq',
+        status: '室友投稿',
+        adapt: true,
+        adaptNote: `✨ 室友投稿（by ${row.author_name}）`,
+        years: ['投稿'],
+        src: `室友投稿 · 出題者：${row.author_name}`,
+        stem: row.stem,
+        opts: row.opts,
+        ans: row.ans,
+        expls: [{ unit: `${row.author_name} 提供的詳解`, text: row.expl || '（出題者未填寫詳解）' }],
+        aiExpl: ''
+      }));
+    }
+    BANK = [...BASE_BANK, ...customQs];
+
+    $('subjTitle').textContent = payload.title;
+    $('subjSub').textContent = payload.subtitle || '';
+    $('lobby').classList.add('hidden');
+    $('done').classList.add('hidden');
+    $('quiz').classList.add('hidden');
+    $('home').classList.remove('hidden');
+    $('backLobbyBtn').classList.remove('hidden');
+    renderHome();
+    loadRecentFeed();
+  }catch(e){
+    alert('載入科目失敗：' + (e.message || e));
+  }finally{
+    if(descEl) descEl.textContent = origDesc;
+    isOpeningSubject = false;
+  }
 }
 
 async function reloadBankWithCustom(){
@@ -947,6 +1039,12 @@ function renderQuestion(){
       im.alt = '題目附圖（點擊放大）';
       im.onclick = ()=>openZoom(src);
       imgBox.appendChild(im);
+    });
+  }else if(q.hasImg && currentImgFile){
+    imgBox.classList.remove('hidden');
+    imgBox.innerHTML = '<span class="sub">🖼️ 圖片載入中…</span>';
+    ensureImagesLoaded(currentImgFile, BASE_BANK).then(()=>{
+      if(round[idx]?.id === q.id && q.imgs && q.imgs.length) renderQuestion();
     });
   }else{
     imgBox.classList.add('hidden');
