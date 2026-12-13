@@ -43,7 +43,14 @@ button.sm{font-size:13px;padding:4px 10px;border-radius:7px}
 button:disabled{opacity:.45;cursor:default}
 
 /* Auth Gate & Modals */
-.auth-card{max-width:400px;margin:48px auto;padding:24px}
+.auth-card{max-width:440px;margin:36px auto;padding:0;overflow:hidden}
+.auth-hero{padding:24px 24px 18px;background:linear-gradient(135deg,var(--accent-soft),transparent);border-bottom:1px solid var(--line);text-align:center}
+.auth-badge{width:54px;height:54px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);display:inline-grid;place-items:center;font-size:28px;margin-bottom:10px}
+.auth-features{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:12px}
+.auth-body{padding:20px 24px 22px}
+.pass-wrap{position:relative;margin:5px 0 10px}
+.pass-wrap input{margin:0 !important;padding-right:42px !important}
+.pass-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;padding:4px 8px;font-size:15px;color:var(--muted)}
 .auth-card input,.modal input[type=text],.modal input[type=email],.modal input[type=password],.modal select,.modal textarea{width:100%;font:inherit;padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:5px 0 10px}
 .auth-card input:focus,.modal input:focus,.modal select:focus,.modal textarea:focus{outline:none;border-color:var(--accent)}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:20;padding:16px;overflow-y:auto}
@@ -267,16 +274,31 @@ mark.hl{background:var(--hl-bg);color:var(--hl-ink);font-weight:700;padding:0 3p
 <div class="wrap">
   <!-- Auth Gate -->
   <div id="authGate" class="card auth-card hidden">
-    <h1 style="margin:0 0 4px">🐻 臭熊考古王</h1>
-    <div class="sub">宿舍專屬刷題與討論平台</div>
-    <form id="loginForm" style="margin-top:14px">
-      <label class="sub">帳號（常用 Email）</label>
-      <input type="email" id="loginEmail" required placeholder="name@gmail.com">
-      <label class="sub">密碼</label>
-      <input type="password" id="loginPass" required placeholder="••••••••">
-      <div id="loginErr" class="sub" style="color:var(--bad);margin-bottom:8px"></div>
-      <button type="submit" class="primary" id="loginSubmitBtn" style="width:100%;padding:10px">登入開始刷題</button>
-    </form>
+    <div class="auth-hero">
+      <div class="auth-badge">🐻</div>
+      <h1 style="margin:0 0 4px">臭熊考古王</h1>
+      <div class="sub">宿舍專屬刷題與共筆討論平台</div>
+      <div class="auth-features">
+        <span class="chip lec">⚡ 共筆＋AI 雙層詳解</span>
+        <span class="chip dup">🖼️ 圖片題點擊放大</span>
+        <span class="chip">💬 宿舍討論區</span>
+        <span class="chip">☁️ 雲端同步</span>
+      </div>
+    </div>
+    <div class="auth-body">
+      <form id="loginForm">
+        <label class="sub">✉️ 帳號（常用 Email）</label>
+        <input type="email" id="loginEmail" required placeholder="name@gmail.com" autocomplete="email">
+        <label class="sub">🔑 密碼</label>
+        <div class="pass-wrap">
+          <input type="password" id="loginPass" required placeholder="••••••••" autocomplete="current-password">
+          <button type="button" class="pass-eye" id="togglePassBtn" title="顯示／隱藏密碼">👁</button>
+        </div>
+        <div id="loginErr" class="sub" style="color:var(--bad);margin-bottom:8px;min-height:18px"></div>
+        <button type="submit" class="primary" id="loginSubmitBtn" style="width:100%;padding:11px;font-size:15px">登入開始刷題 →</button>
+        <div class="sub" style="margin-top:12px;text-align:center;font-size:12px">🔒 閒置超過 30 分鐘或登入滿 12 小時將自動登出</div>
+      </form>
+    </div>
   </div>
 
   <!-- Subject Lobby -->
@@ -498,23 +520,83 @@ function loadLocalStore(){
 function saveStore(){
   try{ localStorage.setItem(storeKey(), JSON.stringify(store)); }catch(e){}
   if(sb && currentUser && currentSubject){
-    sb.from('user_progress').upsert({
+    const payload = {
       user_id: currentUser.id,
       subject_id: currentSubject.id,
+      display_name: getDisplayName(currentUser),
       data: store,
       updated_at: new Date().toISOString()
-    }).then(()=>{});
+    };
+    sb.from('user_progress').upsert(payload).then(({ error })=>{
+      if(error){
+        // Fallback if display_name column hasn't been added in Supabase yet
+        const { display_name, ...legacy } = payload;
+        sb.from('user_progress').upsert(legacy).then(()=>{});
+      }
+    });
   }
 }
+
+const IDLE_LIMIT_MS = 30 * 60 * 1000;
+const MAX_SESSION_MS = 12 * 60 * 60 * 1000;
+let lastTouchSync = 0;
+
+function markSessionActivity(force){
+  if(!currentUser) return;
+  const now = Date.now();
+  if(!force && now - lastTouchSync < 15000) return;
+  lastTouchSync = now;
+  try{
+    localStorage.setItem('medquiz_last_act', String(now));
+    if(!localStorage.getItem('medquiz_login_at')) localStorage.setItem('medquiz_login_at', String(now));
+  }catch(e){}
+}
+
+async function checkSessionTimeout(){
+  if(!sb || !currentUser) return false;
+  try{
+    const now = Date.now();
+    const lastAct = parseInt(localStorage.getItem('medquiz_last_act') || '0', 10);
+    const loginAt = parseInt(localStorage.getItem('medquiz_login_at') || '0', 10);
+    let reason = '';
+    if(lastAct && now - lastAct > IDLE_LIMIT_MS){
+      reason = '因閒置超過 30 分鐘已自動登出，請重新登入。';
+    }else if(loginAt && now - loginAt > MAX_SESSION_MS){
+      reason = '登入已超過 12 小時，請重新驗證帳號密碼。';
+    }
+    if(reason){
+      localStorage.removeItem('medquiz_last_act');
+      localStorage.removeItem('medquiz_login_at');
+      currentUser = null;
+      await sb.auth.signOut();
+      handleAuthRoute();
+      $('loginErr').textContent = reason;
+      return true;
+    }
+    if(!lastAct || !loginAt) markSessionActivity(true);
+  }catch(e){}
+  return false;
+}
+
+['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(ev=>{
+  window.addEventListener(ev, ()=>markSessionActivity(false), { passive: true });
+});
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState === 'visible') checkSessionTimeout();
+});
+setInterval(checkSessionTimeout, 30000);
 
 async function initAuth(){
   if(SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase){
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const { data } = await sb.auth.getSession();
     currentUser = data?.session?.user || null;
+    if(currentUser && await checkSessionTimeout()) return;
+    markSessionActivity(true);
     handleAuthRoute();
-    sb.auth.onAuthStateChange((_ev, session)=>{
+    sb.auth.onAuthStateChange((ev, session)=>{
       currentUser = session?.user || null;
+      if(ev === 'SIGNED_IN') markSessionActivity(true);
       handleAuthRoute();
     });
   }else{
@@ -1040,11 +1122,11 @@ function renderQuestion(){
       im.onclick = ()=>openZoom(src);
       imgBox.appendChild(im);
     });
-  }else if(q.hasImg && currentImgFile){
+  }else if(q.hasImg && currentImgFile && !IMG_CACHE[currentImgFile]){
     imgBox.classList.remove('hidden');
     imgBox.innerHTML = '<span class="sub">🖼️ 圖片載入中…</span>';
     ensureImagesLoaded(currentImgFile, BASE_BANK).then(()=>{
-      if(round[idx]?.id === q.id && q.imgs && q.imgs.length) renderQuestion();
+      if(round[idx]?.id === q.id) renderQuestion();
     });
   }else{
     imgBox.classList.add('hidden');
@@ -1436,9 +1518,27 @@ function goLobby(){
 }
 $('brandBtn').onclick = goLobby;
 $('backLobbyBtn').onclick = goLobby;
-$('logoutBtn').onclick = async ()=>{ if(sb) await sb.auth.signOut(); };
+$('logoutBtn').onclick = async ()=>{
+  try{ localStorage.removeItem('medquiz_last_act'); localStorage.removeItem('medquiz_login_at'); }catch(e){}
+  if(sb) await sb.auth.signOut();
+};
+$('togglePassBtn').onclick = ()=>{
+  const p = $('loginPass');
+  const show = p.type === 'password';
+  p.type = show ? 'text' : 'password';
+  $('togglePassBtn').textContent = show ? '🙈' : '👁';
+};
+let loginFailCount = 0;
+let loginLockUntil = 0;
+
 $('loginForm').onsubmit = async e=>{
   e.preventDefault();
+  const nowMs = Date.now();
+  if(nowMs < loginLockUntil){
+    const sec = Math.ceil((loginLockUntil - nowMs) / 1000);
+    $('loginErr').textContent = `錯誤次數過多，請等待 ${sec} 秒後再試。`;
+    return;
+  }
   $('loginErr').textContent = '';
   $('loginSubmitBtn').disabled = true;
   const { error } = await sb.auth.signInWithPassword({
@@ -1446,7 +1546,24 @@ $('loginForm').onsubmit = async e=>{
     password: $('loginPass').value
   });
   $('loginSubmitBtn').disabled = false;
-  if(error) $('loginErr').textContent = '登入失敗（請確認帳號密碼是否正確）：' + error.message;
+  if(error){
+    loginFailCount++;
+    if(loginFailCount >= 5){
+      loginLockUntil = Date.now() + 60000;
+      loginFailCount = 0;
+      $('loginErr').textContent = '連續登入失敗 5 次，為保護帳號已鎖定 60 秒。';
+    }else{
+      $('loginErr').textContent = `登入失敗（請確認帳號密碼是否正確，剩餘 ${5 - loginFailCount} 次嘗試）：` + error.message;
+    }
+  }else{
+    loginFailCount = 0;
+    loginLockUntil = 0;
+    try{
+      const now = String(Date.now());
+      localStorage.setItem('medquiz_login_at', now);
+      localStorage.setItem('medquiz_last_act', now);
+    }catch(e){}
+  }
 };
 
 $('profileBtn').onclick = ()=>{
@@ -1471,9 +1588,10 @@ $('saveNickBtn').onclick = async ()=>{
   }
   currentUser = data.user;
   $('profileBtn').textContent = `👤 ${getDisplayName(currentUser)} ⚙`;
-  // Sync past comments and submitted questions to the new nickname!
+  // Sync past comments, submitted questions, and progress display_name to the new nickname!
   await sb.from('comments').update({ author_name: name }).eq('user_id', currentUser.id);
   await sb.from('custom_questions').update({ author_name: name }).eq('user_id', currentUser.id);
+  sb.from('user_progress').update({ display_name: name }).eq('user_id', currentUser.id).then(()=>{});
   $('saveNickBtn').disabled = false;
   $('profileMsg').style.color = 'var(--ok)';
   $('profileMsg').textContent = '✓ 暱稱已更新！以前留過的舊留言與投稿題目也已全部同步換成新名字。';
