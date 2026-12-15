@@ -16,5 +16,14 @@
     "color": "#6b5b95",
     "file": "neuro.json",
     "status": "active"
+  },
+  {
+    "id": "psych",
+    "title": "精神醫學區段",
+    "term": "醫學四 · 精神醫學／復健醫學",
+    "description": "24 大單元共筆考古（合併去重）＋投影片改編題（共 518 題，含 3 題圖片題）",
+    "color": "#1d6b5b",
+    "file": "psych.json",
+    "status": "active"
   }
 ]
