@@ -25,5 +25,14 @@
     "color": "#1d6b5b",
     "file": "psych.json",
     "status": "active"
+  },
+  {
+    "id": "derma",
+    "title": "皮膚科學區段",
+    "term": "醫學四 · 皮膚科學",
+    "description": "15 大單元共筆考古（合併去重）＋投影片改編題（共 309 題，含 20 題臨床圖片題）",
+    "color": "#b45309",
+    "file": "derma.json",
+    "status": "active"
   }
 ]
